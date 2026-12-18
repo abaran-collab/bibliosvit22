@@ -18,8 +18,8 @@
     },
   };
 
-  const REQUIRED_BOOK_FIELDS = ["ID", "Назва", "Автор", "Жанр", "Рік", "Опис", "Статус", "Новинка"];
-  const REQUIRED_EVENT_FIELDS = ["ID", "Назва_події", "Дата", "Час", "Місце", "Опис"];
+  const BOOK_FIELDS = ["ID", "Назва", "Автор", "Жанр", "Рік", "Опис", "URL_обкладинки", "Статус", "Новинка"];
+  const EVENT_FIELDS = ["ID", "Назва_події", "Дата", "Час", "Місце", "Опис", "URL_банера"];
 
   const state = {
     books: [],
@@ -119,7 +119,7 @@
     setTimeout(() => toast.remove(), 3500);
   }
 
-  function waitForPapa(timeoutMs = 5000) {
+  function waitForPapa(timeoutMs = 7000) {
     if (typeof Papa !== "undefined") return Promise.resolve();
     return new Promise((resolve, reject) => {
       const start = Date.now();
@@ -129,23 +129,42 @@
           resolve();
         } else if (Date.now() - start > timeoutMs) {
           clearInterval(timer);
-          reject(new Error("Бібліотека PapaParse не завантажилася (перевірте інтернет або блокувальник)."));
+          reject(new Error("Бібліотека PapaParse не завантажилася."));
         }
       }, 100);
     });
   }
 
-  async function fetchAndParseCSV(url, requiredFields) {
+  function mapHeaderName(rawHeader) {
+    const cleaned = cleanHeader(rawHeader).toLowerCase();
+    const aliases = {
+      id: "ID",
+      назва: "Назва",
+      автор: "Автор",
+      жанр: "Жанр",
+      рік: "Рік",
+      опис: "Опис",
+      url_обкладинки: "URL_обкладинки",
+      статус: "Статус",
+      новинка: "Новинка",
+      назва_події: "Назва_події",
+      дата: "Дата",
+      час: "Час",
+      місце: "Місце",
+      url_банера: "URL_банера",
+    };
+    return aliases[cleaned] || cleanHeader(rawHeader);
+  }
+
+  async function fetchAndParseCSV(url) {
     await waitForPapa();
 
-    const cacheBuster = `${url}${url.includes("?") ? "&" : "?"}_t=${Date.now()}`;
-    const response = await fetch(cacheBuster, {
-      cache: "no-store",
-      redirect: "follow",
-    });
+    const separator = url.includes("?") ? "&" : "?";
+    const requestUrl = `${url}${separator}t=${Date.now()}`;
+    const response = await fetch(requestUrl, { redirect: "follow" });
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: не вдалося отримати CSV-файл.`);
+      throw new Error(`HTTP ${response.status}: не вдалося отримати CSV.`);
     }
 
     const buffer = await response.arrayBuffer();
@@ -155,49 +174,21 @@
       throw new Error("Отримано порожню відповідь від Google Таблиці.");
     }
 
-    const looksLikeHtml = /^\s*<!doctype html|<html[\s>]/i.test(rawText);
-    if (looksLikeHtml) {
-      throw new Error("Google повернув HTML замість CSV. Перевірте, чи таблиця опублікована як CSV для всіх.");
+    if (/^\s*<!doctype html|<html[\s>]/i.test(rawText)) {
+      throw new Error("Google повернув HTML замість CSV.");
     }
 
     const parsed = Papa.parse(rawText, {
       header: true,
       skipEmptyLines: "greedy",
-      transformHeader: (h) => {
-        const cleaned = cleanHeader(h);
-        const map = {
-          "Назва_події": "Назва_події",
-          "Назва події": "Назва_події",
-          "URL_обкладинки": "URL_обкладинки",
-          "URL обкладинки": "URL_обкладинки",
-          "URL_банера": "URL_банера",
-          "URL банера": "URL_банера",
-        };
-        return map[h.trim()] || map[cleaned] || cleaned;
-      },
+      transformHeader: mapHeaderName,
       transform: cleanValue,
     });
 
     const headers = (parsed.meta && parsed.meta.fields) || [];
-    const normalizedHeaders = new Set(headers.map((h) => h.toLowerCase()));
-    const missing = requiredFields.filter((f) => !normalizedHeaders.has(f.toLowerCase()));
+    const rows = parsed.data.filter((row) => Object.values(row).some((val) => val !== ""));
 
-    if (missing.length > 0) {
-      throw new Error(`Відсутні стовпці: ${missing.join(", ")}. Знайдені: ${headers.join(", ") || "немає"}`);
-    }
-
-    return parsed.data
-      .map((row) => {
-        const normalizedRow = {};
-        Object.entries(row).forEach(([k, v]) => {
-          const match = requiredFields.find((f) => f.toLowerCase() === k.toLowerCase());
-          normalizedRow[match || k] = v;
-        });
-        if ("URL_обкладинки" in row) normalizedRow.URL_обкладинки = row.URL_обкладинки;
-        if ("URL_банера" in row) normalizedRow.URL_банера = row.URL_банера;
-        return normalizedRow;
-      })
-      .filter((row) => Object.values(row).some((val) => val !== ""));
+    return { headers, rows };
   }
 
   function createCoverPlaceholder(title) {
@@ -254,8 +245,8 @@
         <span class="book-genre">${escapeHtml(book.Жанр || "Без жанру")}</span>
         <span class="status-badge ${reserved ? "status-reserved" : "status-free"}">${escapeHtml(book.Статус || "Вільна")}</span>
       </div>
-      <h3 class="book-title">${escapeHtml(book.Назва)}</h3>
-      <p class="book-author">${escapeHtml(book.Автор)}</p>
+      <h3 class="book-title">${escapeHtml(book.Назва || "Без назви")}</h3>
+      <p class="book-author">${escapeHtml(book.Автор || "Автор не вказаний")}</p>
       <p class="book-year">Рік видання: ${escapeHtml(book.Рік || "—")}</p>
       <p class="book-desc">${escapeHtml(book.Опис || "Опис відсутній.")}</p>
       <div class="book-actions">
@@ -366,6 +357,22 @@
     renderCatalog();
   }
 
+  function normalizeBookRow(row) {
+    const out = {};
+    BOOK_FIELDS.forEach((f) => {
+      out[f] = cleanValue(row[f]);
+    });
+    return out;
+  }
+
+  function normalizeEventRow(row) {
+    const out = {};
+    EVENT_FIELDS.forEach((f) => {
+      out[f] = cleanValue(row[f]);
+    });
+    return out;
+  }
+
   async function loadBooks(showNotification = false) {
     el.catalogContainer.innerHTML =
       '<div class="state-box"><div class="spinner"></div><p>Завантаження книг із Google Таблиці…</p></div>';
@@ -373,19 +380,24 @@
       '<div class="state-box"><div class="spinner"></div><p>Завантаження новинок…</p></div>';
 
     try {
-      const books = await fetchAndParseCSV(CONFIG.BOOKS_CSV_URL, REQUIRED_BOOK_FIELDS);
-      state.books = books;
+      const { headers, rows } = await fetchAndParseCSV(CONFIG.BOOKS_CSV_URL);
+      const hasBookCols = headers.includes("Назва") || headers.includes("Автор");
+      if (!hasBookCols) {
+        throw new Error(`CSV книг не містить стовпців Назва/Автор (знайдено: ${headers.join(", ")})`);
+      }
+
+      state.books = rows.map(normalizeBookRow);
       updateStats();
       populateGenreFilter();
       renderNewArrivals();
       renderCatalog();
-      if (showNotification) showToast(`Каталог оновлено: ${books.length} книг.`);
+      if (showNotification) showToast(`Каталог оновлено: ${state.books.length} книг.`);
     } catch (err) {
       console.error("[БібліоСвіт] Помилка завантаження книг:", err);
       el.catalogContainer.innerHTML = `
         <div class="state-box">
           <h3>Не вдалося завантажити каталог</h3>
-          <p>${escapeHtml(err.message)} Якщо відкрито через file://, запустіть локальний сервер або GitHub Pages.</p>
+          <p>${escapeHtml(err.message)}</p>
           <button type="button" class="btn btn-primary btn-sm" id="retryBooksBtn">Спробувати ще раз</button>
         </div>
       `;
@@ -403,17 +415,27 @@
       '<div class="state-box"><div class="spinner"></div><p>Завантаження подій…</p></div>';
 
     try {
-      const events = await fetchAndParseCSV(CONFIG.EVENTS_CSV_URL, REQUIRED_EVENT_FIELDS);
-      state.events = events;
+      const { headers, rows } = await fetchAndParseCSV(CONFIG.EVENTS_CSV_URL);
+      const hasEventCols = headers.includes("Назва_події") || headers.includes("Дата");
+
+      if (!hasEventCols) {
+        el.eventsContainer.innerHTML =
+          '<div class="state-box"><h3>Афіша подій очікує налаштування аркуша Events</h3><p>Перевірте публікацію аркуша Events у Google Таблиці (зараз CSV віддає заголовки: ' +
+          escapeHtml(headers.join(", ")) +
+          ').</p></div>';
+        return;
+      }
+
+      state.events = rows.map(normalizeEventRow);
       el.eventsContainer.innerHTML = "";
 
-      if (events.length === 0) {
+      if (state.events.length === 0) {
         el.eventsContainer.innerHTML =
           '<div class="state-box"><h3>Подій поки немає</h3><p>Слідкуйте за оновленнями афіші ліцею.</p></div>';
         return;
       }
 
-      events.forEach((ev, idx) => {
+      state.events.forEach((ev, idx) => {
         const card = document.createElement("article");
         card.className = "event-card";
 
@@ -449,7 +471,7 @@
         el.eventsContainer.appendChild(card);
       });
 
-      if (showNotification) showToast(`Події оновлено (${events.length}).`);
+      if (showNotification) showToast(`Події оновлено (${state.events.length}).`);
     } catch (err) {
       console.error("[БібліоСвіт] Помилка завантаження подій:", err);
       el.eventsContainer.innerHTML = `
