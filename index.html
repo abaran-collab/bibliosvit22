@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>БібліоСвіт — Сучасна ліцейна бібліотека</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a href="#top" class="logo" aria-label="БібліоСвіт на головну">
+        <span class="logo-mark" aria-hidden="true">Б</span>
+        <span class="logo-text">БібліоСвіт</span>
+      </a>
+
+      <nav class="nav-menu" id="navMenu" aria-label="Головна навігація">
+        <a href="#catalog">Каталог</a>
+        <a href="#new-arrivals">Новинки</a>
+        <a href="#events">Події</a>
+        <a href="#reader">Читачам</a>
+        <a href="#about">Про нас</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="#reader" class="btn btn-gold btn-sm">Стати читачем</a>
+        <button class="burger-btn" id="burgerBtn" aria-label="Відкрити меню" aria-expanded="false">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-content reveal">
+          <span class="eyebrow">Ліцейна бібліотека</span>
+          <h1 class="hero-title">БІБЛІОСВІТ</h1>
+          <p class="hero-subtitle">Твій простір знань, натхнення та відкриттів</p>
+          <p class="hero-desc">
+            Сучасний електронний каталог, актуальні новинки, інтерактивний читацький квиток та культурні події ліцею — усе в одному зручному сервісі.
+          </p>
+          <div class="hero-buttons">
+            <a href="#catalog" class="btn btn-primary">Переглянути каталог</a>
+            <a href="#reader" class="btn btn-outline">Стати читачем</a>
+          </div>
+          <div class="hero-stats" aria-label="Статистика бібліотеки">
+            <div class="stat-item">
+              <strong id="statTotalBooks">—</strong>
+              <span>книг у фонді</span>
+            </div>
+            <div class="stat-item">
+              <strong id="statNewBooks">—</strong>
+              <span>новинок</span>
+            </div>
+            <div class="stat-item">
+              <strong id="statFreeBooks">—</strong>
+              <span>вільні зараз</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual reveal">
+          <div class="hero-image-frame">
+            <img
+              src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1000&q=80"
+              alt="Затишний простір сучасної бібліотеки з книжковими полицями"
+              loading="eager"
+            >
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-light" id="new-arrivals">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="eyebrow">Свіжі надходження</span>
+          <h2 class="section-title">Новинки бібліотеки</h2>
+          <p class="section-desc">Книги, які нещодавно поповнили наші полиці та чекають на перших читачів.</p>
+        </div>
+        <div id="newArrivalsGrid" class="books-grid">
+          <div class="state-box">
+            <div class="spinner"></div>
+            <p>Завантаження новинок…</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="catalog">
+      <div class="container">
+        <div class="section-header section-header-row reveal">
+          <div>
+            <span class="eyebrow">Онлайн-база фонду</span>
+            <h2 class="section-title">Електронний каталог</h2>
+          </div>
+          <button class="btn btn-outline btn-sm" id="refreshCatalogBtn" type="button">
+            <span class="btn-icon" aria-hidden="true">↻</span> Оновити каталог
+          </button>
+        </div>
+
+        <div class="catalog-controls reveal">
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              id="searchInput"
+              class="form-control"
+              placeholder="Пошук за назвою, автором або жанром…"
+              autocomplete="off"
+            >
+          </div>
+
+          <div class="filters-row">
+            <select id="genreFilter" class="form-control" aria-label="Фільтр за жанром">
+              <option value="all">Усі жанри</option>
+            </select>
+
+            <select id="statusFilter" class="form-control" aria-label="Фільтр за статусом">
+              <option value="all">Усі статуси</option>
+              <option value="Вільна">Вільна</option>
+              <option value="Заброньована">Заброньована</option>
+            </select>
+
+            <select id="sortSelect" class="form-control" aria-label="Сортування книг">
+              <option value="default">За замовчуванням</option>
+              <option value="title-asc">Назва: А → Я</option>
+              <option value="title-desc">Назва: Я → А</option>
+              <option value="year-desc">Рік: спочатку нові</option>
+              <option value="year-asc">Рік: спочатку старі</option>
+            </select>
+
+            <button id="resetFiltersBtn" class="btn btn-ghost btn-sm" type="button">Скинути</button>
+          </div>
+        </div>
+
+        <div class="catalog-toolbar">
+          <p class="catalog-count" id="catalogCount">Завантаження каталогу…</p>
+          <div class="view-toggle" role="group" aria-label="Режим відображення">
+            <button type="button" class="view-btn active" id="viewGridBtn" aria-label="Сітка карток">Сітка</button>
+            <button type="button" class="view-btn" id="viewListBtn" aria-label="Компактний список">Список</button>
+          </div>
+        </div>
+
+        <div id="catalogContainer" class="books-grid">
+          <div class="state-box">
+            <div class="spinner"></div>
+            <p>Завантаження книг із Google Таблиці…</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="quote-banner">
+      <div class="container quote-inner reveal">
+        <blockquote>
+          «Книги — це кораблі думки, що мандрують хвилями часу й бережно несуть свій дорогоцінний вантаж від покоління до покоління.»
+        </blockquote>
+        <cite>— Френсіс Бекон</cite>
+      </div>
+    </section>
+
+    <section class="section section-light" id="events">
+      <div class="container">
+        <div class="section-header section-header-row reveal">
+          <div>
+            <span class="eyebrow">Афіша ліцею</span>
+            <h2 class="section-title">Події бібліотеки</h2>
+          </div>
+          <button class="btn btn-outline btn-sm" id="refreshEventsBtn" type="button">
+            <span class="btn-icon" aria-hidden="true">↻</span> Оновити події
+          </button>
+        </div>
+        <div id="eventsContainer" class="events-grid">
+          <div class="state-box">
+            <div class="spinner"></div>
+            <p>Завантаження подій…</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="reader">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="eyebrow">Електронна реєстрація</span>
+          <h2 class="section-title">Стань читачем «БібліоСвіту»</h2>
+          <p class="section-desc">Пройди коротку реєстрацію через Google Форму та створи власний електронний читацький квиток із QR-кодом.</p>
+        </div>
+
+        <div class="reader-layout">
+          <div class="reader-steps reveal">
+            <div class="step-card">
+              <span class="step-num">01</span>
+              <div>
+                <h3>Заповни Google Форму</h3>
+                <p>Натисни кнопку нижче та вкажи свої дані. Офіційна реєстрація відбувається лише після надсилання форми.</p>
+                <a
+                  href="https://docs.google.com/forms/d/e/1FAIpQLScujYTGhTPI5K5qSzURN6AFy1p6p4Sq0XT4Rogw0zu412PI2A/viewform?usp=dialog"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-primary btn-sm"
+                >Записатися до бібліотеки ↗</a>
+              </div>
+            </div>
+
+            <div class="step-card">
+              <span class="step-num">02</span>
+              <div>
+                <h3>Згенеруй електронний квиток</h3>
+                <p>Введи ПІБ і клас, щоб створити цифрову картку з QR-кодом для швидкого обслуговування.</p>
+              </div>
+            </div>
+
+            <form id="ticketForm" class="ticket-form" novalidate>
+              <div class="form-group">
+                <label for="ticketName">ПІБ читача</label>
+                <input type="text" id="ticketName" class="form-control" placeholder="Наприклад: Коваленко Олена Ігорівна" required>
+              </div>
+              <div class="form-group">
+                <label for="ticketClass">Клас</label>
+                <input type="text" id="ticketClass" class="form-control" placeholder="Наприклад: 11-А" required>
+              </div>
+              <div class="form-group">
+                <label for="ticketNumberInput">Номер квитка (авто або власний)</label>
+                <div class="input-with-btn">
+                  <input type="text" id="ticketNumberInput" class="form-control" readonly>
+                  <button type="button" class="btn btn-outline btn-sm" id="regenTicketIdBtn">Новий №</button>
+                </div>
+                <small class="form-hint">
+                  Примітка: без серверної бази даних номер формується локально в браузері (у форматі LIB-2026-XXX). Остаточну унікальність перевіряє бібліотекар у Google Таблиці.
+                </small>
+              </div>
+              <button type="submit" class="btn btn-gold btn-full">Створити читацький квиток</button>
+            </form>
+          </div>
+
+          <div class="ticket-preview-wrap reveal">
+            <div class="reader-ticket" id="readerTicket">
+              <div class="ticket-top">
+                <div>
+                  <div class="ticket-brand">БібліоСвіт</div>
+                  <div class="ticket-subtitle">Електронний читацький квиток</div>
+                </div>
+                <span class="ticket-badge">2026</span>
+              </div>
+              <div class="ticket-body">
+                <div class="ticket-info">
+                  <div class="ticket-field">
+                    <span>ПІБ читача</span>
+                    <strong id="previewName">Ваше ПІБ</strong>
+                  </div>
+                  <div class="ticket-field-row">
+                    <div class="ticket-field">
+                      <span>Клас</span>
+                      <strong id="previewClass">—</strong>
+                    </div>
+                    <div class="ticket-field">
+                      <span>Дата видачі</span>
+                      <strong id="previewDate">—</strong>
+                    </div>
+                  </div>
+                  <div class="ticket-field">
+                    <span>Номер квитка</span>
+                    <strong class="ticket-code" id="previewNumber">LIB-2026-001</strong>
+                  </div>
+                </div>
+                <div class="ticket-qr-box" id="ticketQrContainer" aria-label="QR-код квитка"></div>
+              </div>
+              <div class="ticket-footer">
+                Ліцейна бібліотека «БібліоСвіт» • Дійсний за умови реєстрації в Google Формі
+              </div>
+            </div>
+
+            <div class="ticket-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="downloadTicketBtn">Завантажити PNG</button>
+              <button type="button" class="btn btn-outline btn-sm" id="printTicketBtn">Друкувати</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="copyTicketNumBtn">Скопіювати №</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-light" id="about">
+      <div class="container about-grid reveal">
+        <div>
+          <span class="eyebrow">Про простір</span>
+          <h2 class="section-title">Про бібліотеку</h2>
+          <p>
+            «БібліоСвіт» — це цифровий каталог і живий простір нашого ліцею. Тут можна швидко перевірити наявність книги, ознайомитися з новинками, забронювати видання онлайн та дізнатися про літературні події.
+          </p>
+        </div>
+
+        <div class="info-cards">
+          <div class="info-card">
+            <h3>Графік роботи</h3>
+            <p>Пн–Пт: [вказати години, напр. 08:30 – 16:00]</p>
+            <p>Сб–Нд: вихідні</p>
+          </div>
+          <div class="info-card">
+            <h3>Контакти</h3>
+            <p>Кабінет: [вказати номер кабінету / поверху]</p>
+            <p>Email: [вказати email бібліотеки]</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <span class="logo-text">БібліоСвіт</span>
+        <p>© 2026 Ліцейна бібліотека. Індивідуальний проєкт з інформатики.</p>
+      </div>
+      <div class="footer-links">
+        <a href="#catalog">Каталог</a>
+        <a href="#new-arrivals">Новинки</a>
+        <a href="#events">Події</a>
+        <a href="#reader">Читачам</a>
+      </div>
+    </div>
+  </footer>
+
+  <button type="button" class="back-to-top" id="backToTopBtn" aria-label="Повернутися нагору">↑</button>
+
+  <div class="modal-overlay" id="bookModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modalBookTitle">
+    <div class="modal-card">
+      <button type="button" class="modal-close" data-close="bookModal" aria-label="Закрити вікно">×</button>
+      <div class="modal-book-layout">
+        <div class="modal-cover-wrap" id="modalBookCover"></div>
+        <div class="modal-book-info">
+          <div class="modal-badges" id="modalBookBadges"></div>
+          <h2 id="modalBookTitle"></h2>
+          <p class="modal-author" id="modalBookAuthor"></p>
+          <div class="modal-meta">
+            <span><strong>ID:</strong> <span id="modalBookId"></span></span>
+            <span><strong>Жанр:</strong> <span id="modalBookGenre"></span></span>
+            <span><strong>Рік:</strong> <span id="modalBookYear"></span></span>
+          </div>
+          <p class="modal-desc" id="modalBookDesc"></p>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-primary" id="modalReserveBtn">Забронювати книгу</button>
+            <button type="button" class="btn btn-outline" data-close="bookModal">Закрити</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="reserveModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="reserveModalTitle">
+    <div class="modal-card modal-card-sm">
+      <button type="button" class="modal-close" data-close="reserveModal" aria-label="Закрити вікно">×</button>
+      <span class="eyebrow">Бронювання через Google Форму</span>
+      <h2 id="reserveModalTitle">Бронювання книги</h2>
+      <div class="reserve-summary">
+        <p><strong>Книга:</strong> <span id="reserveBookTitle"></span></p>
+        <p><strong>ID книги:</strong> <span id="reserveBookId"></span></p>
+      </div>
+      <div class="form-group">
+        <label for="reserveReaderName">Ваше ПІБ</label>
+        <input type="text" id="reserveReaderName" class="form-control" placeholder="Введіть ПІБ читача">
+      </div>
+      <div class="form-group">
+        <label for="reserveTicketNum">Номер читацького квитка</label>
+        <input type="text" id="reserveTicketNum" class="form-control" placeholder="Наприклад: LIB-2026-001">
+      </div>
+      <p class="form-hint" id="reserveHint">
+        Натисніть кнопку нижче, щоб відкрити офіційну Google Форму бронювання. Після надсилання статус книги оновиться в Google Таблиці (можлива затримка CSV 1–5 хв).
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary btn-full" id="openBookingFormBtn">Перейти до Google Форми ↗</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
