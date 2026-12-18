@@ -10,9 +10,6 @@
       "https://docs.google.com/forms/d/e/1FAIpQLScujYTGhTPI5K5qSzURN6AFy1p6p4Sq0XT4Rogw0zu412PI2A/viewform?usp=dialog",
     BOOKING_FORM_URL:
       "https://docs.google.com/forms/d/e/1FAIpQLSdKZEUU5qNMIqa55RWLOtfgvSGRCZiL139up4mO9o0FwVVhig/viewform?usp=publish-editor",
-
-    // Необов'язкові entry ID для автоматичного підставлення у Google Форму бронювання.
-    // Залиште порожніми, поки не отримаєте їх через "Отримати попередньо заповнене посилання" у Google Forms.
     BOOKING_ENTRY_IDS: {
       ID_книги: "",
       Назва_книги: "",
@@ -91,6 +88,7 @@
     return String(str || "")
       .replace(/^\uFEFF/, "")
       .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .replace(/\s+/g, "_")
       .trim();
   }
 
@@ -118,42 +116,88 @@
     toast.className = `toast${isError ? " error" : ""}`;
     toast.textContent = message;
     el.toastContainer.appendChild(toast);
-    setTimeout(() => {
-      toast.remove();
-    }, 3500);
+    setTimeout(() => toast.remove(), 3500);
+  }
+
+  function waitForPapa(timeoutMs = 5000) {
+    if (typeof Papa !== "undefined") return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const start = Date.now();
+      const timer = setInterval(() => {
+        if (typeof Papa !== "undefined") {
+          clearInterval(timer);
+          resolve();
+        } else if (Date.now() - start > timeoutMs) {
+          clearInterval(timer);
+          reject(new Error("Бібліотека PapaParse не завантажилася (перевірте інтернет або блокувальник)."));
+        }
+      }, 100);
+    });
   }
 
   async function fetchAndParseCSV(url, requiredFields) {
+    await waitForPapa();
+
     const cacheBuster = `${url}${url.includes("?") ? "&" : "?"}_t=${Date.now()}`;
-    const response = await fetch(cacheBuster, { cache: "no-store" });
+    const response = await fetch(cacheBuster, {
+      cache: "no-store",
+      redirect: "follow",
+    });
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: не вдалося отримати CSV-файл.`);
     }
 
     const buffer = await response.arrayBuffer();
-    const decoder = new TextDecoder("utf-8");
-    const rawText = decoder.decode(buffer).replace(/^\uFEFF/, "");
+    const rawText = new TextDecoder("utf-8").decode(buffer).replace(/^\uFEFF/, "");
 
     if (!rawText.trim()) {
       throw new Error("Отримано порожню відповідь від Google Таблиці.");
     }
 
+    const looksLikeHtml = /^\s*<!doctype html|<html[\s>]/i.test(rawText);
+    if (looksLikeHtml) {
+      throw new Error("Google повернув HTML замість CSV. Перевірте, чи таблиця опублікована як CSV для всіх.");
+    }
+
     const parsed = Papa.parse(rawText, {
       header: true,
       skipEmptyLines: "greedy",
-      transformHeader: cleanHeader,
+      transformHeader: (h) => {
+        const cleaned = cleanHeader(h);
+        const map = {
+          "Назва_події": "Назва_події",
+          "Назва події": "Назва_події",
+          "URL_обкладинки": "URL_обкладинки",
+          "URL обкладинки": "URL_обкладинки",
+          "URL_банера": "URL_банера",
+          "URL банера": "URL_банера",
+        };
+        return map[h.trim()] || map[cleaned] || cleaned;
+      },
       transform: cleanValue,
     });
 
     const headers = (parsed.meta && parsed.meta.fields) || [];
-    const missing = requiredFields.filter((field) => !headers.includes(field));
+    const normalizedHeaders = new Set(headers.map((h) => h.toLowerCase()));
+    const missing = requiredFields.filter((f) => !normalizedHeaders.has(f.toLowerCase()));
 
     if (missing.length > 0) {
-      throw new Error(`У таблиці відсутні обов'язкові стовпці: ${missing.join(", ")}`);
+      throw new Error(`Відсутні стовпці: ${missing.join(", ")}. Знайдені: ${headers.join(", ") || "немає"}`);
     }
 
-    return parsed.data.filter((row) => Object.values(row).some((val) => val !== ""));
+    return parsed.data
+      .map((row) => {
+        const normalizedRow = {};
+        Object.entries(row).forEach(([k, v]) => {
+          const match = requiredFields.find((f) => f.toLowerCase() === k.toLowerCase());
+          normalizedRow[match || k] = v;
+        });
+        if ("URL_обкладинки" in row) normalizedRow.URL_обкладинки = row.URL_обкладинки;
+        if ("URL_банера" in row) normalizedRow.URL_банера = row.URL_банера;
+        return normalizedRow;
+      })
+      .filter((row) => Object.values(row).some((val) => val !== ""));
   }
 
   function createCoverPlaceholder(title) {
@@ -170,9 +214,7 @@
       img.src = url;
       img.alt = `Обкладинка книги «${title}»`;
       img.loading = "lazy";
-      img.onerror = () => {
-        img.replaceWith(createCoverPlaceholder(title));
-      };
+      img.onerror = () => img.replaceWith(createCoverPlaceholder(title));
       container.appendChild(img);
     } else {
       container.appendChild(createCoverPlaceholder(title));
@@ -253,9 +295,7 @@
       el.genreFilter.appendChild(opt);
     });
 
-    if (genres.includes(current)) {
-      el.genreFilter.value = current;
-    }
+    if (genres.includes(current)) el.genreFilter.value = current;
   }
 
   function renderNewArrivals() {
@@ -268,9 +308,7 @@
       return;
     }
 
-    newBooks.forEach((book) => {
-      el.newArrivalsGrid.appendChild(createBookCard(book));
-    });
+    newBooks.forEach((book) => el.newArrivalsGrid.appendChild(createBookCard(book)));
   }
 
   function getFilteredBooks() {
@@ -279,29 +317,21 @@
     const status = el.statusFilter.value;
     const sort = el.sortSelect.value;
 
-    let result = state.books.filter((book) => {
+    const result = state.books.filter((book) => {
       if (query) {
         const haystack = normalizeText(`${book.Назва} ${book.Автор} ${book.Жанр} ${book.ID}`);
         if (!haystack.includes(query)) return false;
       }
-
       if (genre !== "all" && book.Жанр !== genre) return false;
-
       if (status === "Вільна" && isReserved(book)) return false;
       if (status === "Заброньована" && !isReserved(book)) return false;
-
       return true;
     });
 
-    if (sort === "title-asc") {
-      result.sort((a, b) => a.Назва.localeCompare(b.Назва, "uk"));
-    } else if (sort === "title-desc") {
-      result.sort((a, b) => b.Назва.localeCompare(a.Назва, "uk"));
-    } else if (sort === "year-desc") {
-      result.sort((a, b) => (parseInt(b.Рік, 10) || 0) - (parseInt(a.Рік, 10) || 0));
-    } else if (sort === "year-asc") {
-      result.sort((a, b) => (parseInt(a.Рік, 10) || 0) - (parseInt(b.Рік, 10) || 0));
-    }
+    if (sort === "title-asc") result.sort((a, b) => a.Назва.localeCompare(b.Назва, "uk"));
+    else if (sort === "title-desc") result.sort((a, b) => b.Назва.localeCompare(a.Назва, "uk"));
+    else if (sort === "year-desc") result.sort((a, b) => (parseInt(b.Рік, 10) || 0) - (parseInt(a.Рік, 10) || 0));
+    else if (sort === "year-asc") result.sort((a, b) => (parseInt(a.Рік, 10) || 0) - (parseInt(b.Рік, 10) || 0));
 
     return result;
   }
@@ -310,14 +340,13 @@
     const filtered = getFilteredBooks();
     el.catalogContainer.className = state.viewMode === "list" ? "books-list" : "books-grid";
     el.catalogContainer.innerHTML = "";
-
     el.catalogCount.textContent = `Знайдено книг: ${filtered.length} із ${state.books.length}`;
 
     if (filtered.length === 0) {
       el.catalogContainer.innerHTML = `
         <div class="state-box">
           <h3>Нічого не знайдено</h3>
-          <p>За вашим запитом або вибраними фільтрами книг не знайдено. Спробуйте змінити ключові слова або скинути фільтри.</p>
+          <p>Спробуйте змінити запит або скинути фільтри.</p>
           <button type="button" class="btn btn-outline btn-sm" id="inlineResetBtn">Скинути всі фільтри</button>
         </div>
       `;
@@ -326,9 +355,7 @@
       return;
     }
 
-    filtered.forEach((book) => {
-      el.catalogContainer.appendChild(createBookCard(book));
-    });
+    filtered.forEach((book) => el.catalogContainer.appendChild(createBookCard(book)));
   }
 
   function resetFilters() {
@@ -352,16 +379,16 @@
       populateGenreFilter();
       renderNewArrivals();
       renderCatalog();
-      if (showNotification) showToast(`Каталог оновлено: завантажено ${books.length} книг.`);
+      if (showNotification) showToast(`Каталог оновлено: ${books.length} книг.`);
     } catch (err) {
-      const errorHtml = `
+      console.error("[БібліоСвіт] Помилка завантаження книг:", err);
+      el.catalogContainer.innerHTML = `
         <div class="state-box">
           <h3>Не вдалося завантажити каталог</h3>
-          <p>Google Таблиця тимчасово недоступна або виникла помилка мережі (${escapeHtml(err.message)}). Якщо ви відкрили файл через file://, запустіть сайт через GitHub Pages або локальний сервер.</p>
+          <p>${escapeHtml(err.message)} Якщо відкрито через file://, запустіть локальний сервер або GitHub Pages.</p>
           <button type="button" class="btn btn-primary btn-sm" id="retryBooksBtn">Спробувати ще раз</button>
         </div>
       `;
-      el.catalogContainer.innerHTML = errorHtml;
       el.newArrivalsGrid.innerHTML =
         '<div class="state-box"><p>Новинки з\'являться після завантаження бази книг.</p></div>';
       el.catalogCount.textContent = "Помилка завантаження даних";
@@ -424,6 +451,7 @@
 
       if (showNotification) showToast(`Події оновлено (${events.length}).`);
     } catch (err) {
+      console.error("[БібліоСвіт] Помилка завантаження подій:", err);
       el.eventsContainer.innerHTML = `
         <div class="state-box">
           <h3>Не вдалося завантажити події</h3>
@@ -500,8 +528,7 @@
     }
 
     const qs = params.toString();
-    if (!qs) return CONFIG.BOOKING_FORM_URL;
-    return `${CONFIG.BOOKING_FORM_URL}${CONFIG.BOOKING_FORM_URL.includes("?") ? "&" : "?"}${qs}`;
+    return qs ? `${CONFIG.BOOKING_FORM_URL}${CONFIG.BOOKING_FORM_URL.includes("?") ? "&" : "?"}${qs}` : CONFIG.BOOKING_FORM_URL;
   }
 
   function generateTicketId() {
@@ -526,16 +553,11 @@
   }
 
   function updateTicketPreview() {
-    const name = el.ticketName.value.trim() || "Ваше ПІБ";
-    const cls = el.ticketClass.value.trim() || "—";
-    const number = el.ticketNumberInput.value.trim() || "LIB-2026-001";
-    const today = new Date().toLocaleDateString("uk-UA");
-
-    el.previewName.textContent = name;
-    el.previewClass.textContent = cls;
-    el.previewNumber.textContent = number;
-    el.previewDate.textContent = today;
-    renderQrCode(number);
+    el.previewName.textContent = el.ticketName.value.trim() || "Ваше ПІБ";
+    el.previewClass.textContent = el.ticketClass.value.trim() || "—";
+    el.previewNumber.textContent = el.ticketNumberInput.value.trim() || "LIB-2026-001";
+    el.previewDate.textContent = new Date().toLocaleDateString("uk-UA");
+    renderQrCode(el.previewNumber.textContent);
   }
 
   function downloadTicketAsPng() {
@@ -588,11 +610,8 @@
     const qrImg = el.ticketQrContainer.querySelector("img");
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(width - 246, 195, 190, 190);
-    if (qrCanvas) {
-      ctx.drawImage(qrCanvas, width - 231, 210, 160, 160);
-    } else if (qrImg && qrImg.complete) {
-      ctx.drawImage(qrImg, width - 231, 210, 160, 160);
-    }
+    if (qrCanvas) ctx.drawImage(qrCanvas, width - 231, 210, 160, 160);
+    else if (qrImg && qrImg.complete) ctx.drawImage(qrImg, width - 231, 210, 160, 160);
 
     ctx.fillStyle = "rgba(248,245,239,0.75)";
     ctx.font = "15px sans-serif";
@@ -661,8 +680,7 @@
     });
 
     el.openBookingFormBtn.addEventListener("click", () => {
-      const url = buildBookingFormUrl();
-      window.open(url, "_blank", "noopener,noreferrer");
+      window.open(buildBookingFormUrl(), "_blank", "noopener,noreferrer");
       showToast("Відкрито Google Форму бронювання.");
     });
 
